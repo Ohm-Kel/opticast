@@ -1,0 +1,25 @@
+# Data scope and paths for OptiCast. Paths are relative to the repository root
+# and can be overridden with the OPTICAST_DATA_DIR environment variable.
+
+scope:
+  store_id: CA_1
+  cat_id: FOODS
+  # Items of this store and category in the raw file. Items that never sell in the
+  # whole history are dropped by the first-sale rule and reported in the manifest.
+  expected_raw_items: 1437
+
+calendar:
+  first_date: "2011-01-29"   # d_1
+  last_date: "2016-05-22"    # d_1941, last day with observed sales
+  last_d: 1941
+
+paths:
+  raw_dir: data/raw
+  processed_dir: data/processed
+  audit_dir: data/audit
+  raw_files:
+    sales: sales_train_evaluation.csv
+    calendar: calendar.csv
+    prices: sell_prices.csv
+  processed_file: sales.parquet
+  manifest_file: manifest.json

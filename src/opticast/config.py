@@ -1,0 +1,187 @@
+"""Typed access to the YAML configuration in ``configs/``.
+
+Configuration lives in YAML so it can be hashed and frozen for pre-registration;
+this module turns it into immutable dataclasses so code never passes raw dicts around.
+"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from datetime import date, timedelta
+from itertools import pairwise
+from pathlib import Path
+from typing import Any
+
+import yaml
+
+ROOT_ENV = "OPTICAST_ROOT"
+DATA_DIR_ENV = "OPTICAST_DATA_DIR"
+
+
+class ConfigError(ValueError):
+    """Raised when a configuration file is missing or inconsistent."""
+
+
+def find_repo_root(start: Path | None = None) -> Path:
+    """Return the repository root (the folder holding ``pyproject.toml``).
+
+    ``OPTICAST_ROOT`` overrides the search, which keeps tests and containers explicit.
+    """
+    env_root = os.environ.get(ROOT_ENV)
+    if env_root:
+        return Path(env_root).resolve()
+    current = (start or Path.cwd()).resolve()
+    for candidate in (current, *current.parents):
+        if (candidate / "pyproject.toml").is_file() and (candidate / "configs").is_dir():
+            return candidate
+    raise ConfigError("Could not find the repository root; set OPTICAST_ROOT.")
+
+
+def _read_yaml(path: Path) -> dict[str, Any]:
+    if not path.is_file():
+        raise ConfigError(f"Missing configuration file: {path}")
+    with path.open(encoding="utf-8") as handle:
+        content = yaml.safe_load(handle)
+    if not isinstance(content, dict):
+        raise ConfigError(f"Configuration file is not a mapping: {path}")
+    return content
+
+
+@dataclass(frozen=True)
+class DataPaths:
+    """Resolved file-system locations for raw, processed and audit data."""
+
+    raw_dir: Path
+    processed_dir: Path
+    audit_dir: Path
+    sales_csv: Path
+    calendar_csv: Path
+    prices_csv: Path
+    processed_file: Path
+    manifest_file: Path
+
+
+@dataclass(frozen=True)
+class DataConfig:
+    """Scope of the study and calendar bounds."""
+
+    store_id: str
+    cat_id: str
+    expected_raw_items: int
+    first_date: date
+    last_date: date
+    last_d: int
+    paths: DataPaths
+
+    def date_of(self, d_num: int) -> date:
+        """Map an M5 day index (``d_1`` = first date) to a calendar date."""
+        return self.first_date + timedelta(days=d_num - 1)
+
+    def d_of(self, day: date) -> int:
+        """Map a calendar date to its M5 day index."""
+        return (day - self.first_date).days + 1
+
+
+@dataclass(frozen=True)
+class Fold:
+    """One rolling-origin fold; all bounds are inclusive M5 day indices."""
+
+    name: str
+    train_end_d: int
+    window_start_d: int
+    window_end_d: int
+    role: str
+
+
+@dataclass(frozen=True)
+class BacktestConfig:
+    """Fold layout and the EDA boundary."""
+
+    horizon: int
+    folds: tuple[Fold, ...]
+    eda_max_d: int
+
+    @property
+    def test_fold(self) -> Fold:
+        tests = [fold for fold in self.folds if fold.role == "test"]
+        if len(tests) != 1:
+            raise ConfigError("Exactly one fold must have role 'test'.")
+        return tests[0]
+
+    @property
+    def last_non_test_d(self) -> int:
+        """Last day any code may read without the explicit test flag."""
+        return self.test_fold.window_start_d - 1
+
+
+def load_data_config(root: Path | None = None) -> DataConfig:
+    """Load ``configs/data.yaml`` and resolve its paths against the repository root."""
+    repo = root or find_repo_root()
+    raw = _read_yaml(repo / "configs" / "data.yaml")
+    data_dir_override = os.environ.get(DATA_DIR_ENV)
+    base = Path(data_dir_override).resolve() if data_dir_override else None
+
+    paths_cfg = raw["paths"]
+
+    def resolve(relative: str) -> Path:
+        path = Path(relative)
+        if base is not None and path.parts and path.parts[0] == "data":
+            return base.joinpath(*path.parts[1:])
+        return repo / path
+
+    raw_dir = resolve(paths_cfg["raw_dir"])
+    processed_dir = resolve(paths_cfg["processed_dir"])
+    files = paths_cfg["raw_files"]
+    paths = DataPaths(
+        raw_dir=raw_dir,
+        processed_dir=processed_dir,
+        audit_dir=resolve(paths_cfg["audit_dir"]),
+        sales_csv=raw_dir / files["sales"],
+        calendar_csv=raw_dir / files["calendar"],
+        prices_csv=raw_dir / files["prices"],
+        processed_file=processed_dir / paths_cfg["processed_file"],
+        manifest_file=processed_dir / paths_cfg["manifest_file"],
+    )
+    scope = raw["scope"]
+    cal = raw["calendar"]
+    config = DataConfig(
+        store_id=str(scope["store_id"]),
+        cat_id=str(scope["cat_id"]),
+        expected_raw_items=int(scope["expected_raw_items"]),
+        first_date=date.fromisoformat(str(cal["first_date"])),
+        last_date=date.fromisoformat(str(cal["last_date"])),
+        last_d=int(cal["last_d"]),
+        paths=paths,
+    )
+    if config.date_of(config.last_d) != config.last_date:
+        raise ConfigError("calendar.last_d does not match calendar.last_date.")
+    return config
+
+
+def load_backtest_config(root: Path | None = None) -> BacktestConfig:
+    """Load ``configs/backtest.yaml`` and check the folds are ordered and non-overlapping."""
+    repo = root or find_repo_root()
+    raw = _read_yaml(repo / "configs" / "backtest.yaml")
+    folds = tuple(
+        Fold(
+            name=str(item["name"]),
+            train_end_d=int(item["train_end_d"]),
+            window_start_d=int(item["window_start_d"]),
+            window_end_d=int(item["window_end_d"]),
+            role=str(item["role"]),
+        )
+        for item in raw["folds"]
+    )
+    horizon = int(raw["horizon"])
+    for fold in folds:
+        if fold.window_start_d != fold.train_end_d + 1:
+            raise ConfigError(f"{fold.name}: window must start the day after training ends.")
+        if fold.window_end_d - fold.window_start_d + 1 != horizon:
+            raise ConfigError(f"{fold.name}: window length must equal the horizon.")
+    for earlier, later in pairwise(folds):
+        if later.window_start_d <= earlier.window_end_d:
+            raise ConfigError(f"{earlier.name} and {later.name} overlap.")
+    config = BacktestConfig(horizon=horizon, folds=folds, eda_max_d=int(raw["eda_max_d"]))
+    _ = config.test_fold  # validates exactly one test fold
+    return config
