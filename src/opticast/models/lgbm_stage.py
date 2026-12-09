@@ -24,7 +24,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 
 from opticast.backtest.runner import BacktestSettings, Tracker, run_backtest
-from opticast.backtest.stage import DAILY_COLUMNS, _table
+from opticast.backtest.stage import DAILY_COLUMNS, _table, with_fold_mean
 from opticast.config import (
     BacktestConfig,
     DataConfig,
@@ -237,11 +237,7 @@ def run_lgbm_daily(
         if not fits.empty
         else pd.DataFrame()
     )
-    mean_rows = results.groupby("model", as_index=False)[
-        [c for c in DAILY_COLUMNS if c in results.columns]
-    ].mean()
-    mean_rows["fold"] = "F1-F3 mean"
-    table = pd.concat([results, mean_rows], ignore_index=True).sort_values(["model", "fold"])
+    table = with_fold_mean(results, DAILY_COLUMNS)
     timing_md = (
         "\n".join(
             f"| {row.label} | {int(row.count)} | {row.mean:.1f} | {row.sum:.1f} |"
@@ -257,6 +253,8 @@ def run_lgbm_daily(
 Generated {datetime.now(tz=UTC).strftime('%Y-%m-%d %H:%M UTC')} by `opticast lgbm`. Validation
 only; the test fold F4 was not read. Data hash `{data_hash}`. Quantile models are shared by
 all Tweedie variants, so their columns are identical across rows of the same fold.
+`forecast_wall_s` counts the shared quantile fits once, under the first variant run; the
+other variants show only their point fit. Compare costs with the fit-time table below.
 
 {_table(table, DAILY_COLUMNS)}
 
