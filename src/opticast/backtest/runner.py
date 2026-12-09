@@ -165,12 +165,13 @@ def run_backtest(
         actuals = sales[sales["d_num"].between(fold.window_start_d, fold.window_end_d)][
             ["item_id", "d_num", "sales"]
         ].rename(columns={"d_num": "target_d", "sales": "y"})
+        model_cfg = dict(getattr(model, "cache_config", {}))
         with profile(f"{model.name}.{fold.name}.daily") as prof:
             forecast, was_cached = _cached(
                 cache,
                 f"forecast_daily/{model.name}",
                 settings,
-                {"fold": fold.name, "origin": fold.train_end_d},
+                {"fold": fold.name, "origin": fold.train_end_d, "model": model_cfg},
                 lambda h=history, f=fold: model.forecast_daily(
                     h, f.train_end_d, settings.horizon, settings.daily_levels
                 ),
@@ -203,7 +204,7 @@ def run_backtest(
                         cache,
                         f"forecast_period/{model.name}",
                         settings,
-                        {"fold": fold.name, "origin": origin, "P": p},
+                        {"fold": fold.name, "origin": origin, "P": p, "model": model_cfg},
                         lambda h=hist_t, o=origin, pp=p: _period_or_empty(
                             model, h, o, pp, settings.protection_levels
                         ),

@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
-> Status: **Day 3 of 14**: data pipeline, EDA, backtest harness and baselines. The full README (results, demo, architecture)
+> Status: **Day 4 of 14**: data pipeline, EDA, backtest harness, baselines and LightGBM daily models. The full README (results, demo, architecture)
 > arrives with the core release on 20 December 2026. The specification is in
 > [`docs/SPEC.md`](docs/SPEC.md).
 
@@ -35,7 +35,11 @@ make eda
 make baselines
 make mlflow        # optional: browse runs at http://127.0.0.1:5000
 
-# 5. Checks
+# 5. LightGBM: benchmark first, then the daily models on F1-F3
+make lgbm-benchmark
+make lgbm
+
+# 6. Checks
 make check
 ```
 

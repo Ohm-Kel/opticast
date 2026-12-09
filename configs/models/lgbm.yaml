@@ -1,0 +1,16 @@
+# Global LightGBM models for the daily product (docs/SPEC.md, Forecasting methodology).
+train_window_days: 730      # training rows: the last two years before each cutoff
+valid_days: 28              # early stopping on the last 28 days inside the training window
+num_boost_round: 2000
+early_stopping_rounds: 50
+num_threads: 8              # fixed: LightGBM results depend on the thread count
+tweedie_powers: [1.1, 1.3, 1.5]   # chosen on F1-F3 by mean WRMSSE
+params:
+  learning_rate: 0.05
+  num_leaves: 63
+  min_data_in_leaf: 100
+  feature_fraction: 0.8
+  bagging_fraction: 0.8
+  bagging_freq: 1
+  lambda_l2: 1.0
+  max_bin: 255
