@@ -28,7 +28,8 @@ class LookAheadError(ValueError):
 class Forecaster(Protocol):
     """Interface every model implements."""
 
-    name: str
+    @property
+    def name(self) -> str: ...
 
     def forecast_daily(
         self, history: pd.DataFrame, origin_d: int, horizon: int, levels: Sequence[float]

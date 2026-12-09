@@ -1,4 +1,4 @@
-.PHONY: setup download data data-synthetic eda baselines mlflow test test-fast lint format typecheck check clean
+.PHONY: setup download data data-synthetic eda baselines mlflow lgbm-benchmark lgbm test test-fast lint format typecheck check clean
 
 setup:            ## install the locked environment and git hooks
 	uv sync
@@ -18,6 +18,12 @@ eda:              ## EDA on days up to d_1829: figures + reports/eda/eda.md
 
 baselines:        ## score Seasonal Naive, Croston-SBA, empirical on F1-F3 (logs to MLflow)
 	uv run opticast baselines
+
+lgbm-benchmark:   ## time one Tweedie and one quantile LightGBM fit on F1 (run before lgbm)
+	uv run opticast lgbm-benchmark
+
+lgbm:             ## LightGBM daily models (all Tweedie powers) on F1-F3
+	uv run opticast lgbm
 
 mlflow:           ## MLflow UI on the local SQLite store (http://127.0.0.1:5000)
 	uv run mlflow ui --backend-store-uri sqlite:///mlflow/mlflow.db --port 5000

@@ -75,14 +75,27 @@ def _table(frame: pd.DataFrame, columns: list[str]) -> str:
     return "\n".join([header, rule, *lines])
 
 
+MEAN_LABEL = "F1-F3 mean"
+
+
+def with_fold_mean(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
+    """Append one F1-F3 mean row per model, ordered F1, F2, F3, mean within each model."""
+    cols = [c for c in columns if c in frame.columns]
+    mean = frame.groupby("model", as_index=False)[cols].mean()
+    mean["fold"] = MEAN_LABEL
+    table = pd.concat([frame, mean], ignore_index=True)
+    order = table["fold"].eq(MEAN_LABEL).astype(int)
+    return (
+        table.assign(_mean_last=order)
+        .sort_values(["model", "_mean_last", "fold"], kind="stable")
+        .drop(columns="_mean_last")
+        .reset_index(drop=True)
+    )
+
+
 def write_report(results: pd.DataFrame, path: Path, *, data_hash: str, p_default: int) -> Path:
     """Validation-only Markdown report with per-fold rows and the F1-F3 mean."""
-
-    def with_mean(frame: pd.DataFrame, columns: list[str]) -> pd.DataFrame:
-        cols = [c for c in columns if c in frame.columns]
-        mean = frame.groupby("model", as_index=False)[cols].mean()
-        mean["fold"] = "F1-F3 mean"
-        return pd.concat([frame, mean], ignore_index=True).sort_values(["model", "fold"])
+    with_mean = with_fold_mean
 
     daily = with_mean(results[results["product"] == "daily"], DAILY_COLUMNS)
     period = with_mean(

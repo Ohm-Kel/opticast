@@ -28,6 +28,10 @@ class SeasonalNaive:
         self.window = window
         self.season = season
 
+    @property
+    def cache_config(self) -> dict[str, object]:
+        return {"window": self.window, "season": self.season}
+
     def forecast_daily(
         self, history: pd.DataFrame, origin_d: int, horizon: int, levels: Sequence[float]
     ) -> pd.DataFrame:

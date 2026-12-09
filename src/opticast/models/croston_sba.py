@@ -79,6 +79,10 @@ class CrostonSBA:
         fitted, final = sba_filter(mat.values, self.alpha)
         return mat.items, mat.values[:, -self.window :], fitted[:, -self.window :], final
 
+    @property
+    def cache_config(self) -> dict[str, object]:
+        return {"alpha": self.alpha, "window": self.window}
+
     def forecast_daily(
         self, history: pd.DataFrame, origin_d: int, horizon: int, levels: Sequence[float]
     ) -> pd.DataFrame:

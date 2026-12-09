@@ -33,6 +33,10 @@ class EmpiricalQuantile:
     def __init__(self, window: int = 365) -> None:
         self.window = window
 
+    @property
+    def cache_config(self) -> dict[str, object]:
+        return {"window": self.window}
+
     def forecast_daily(
         self, history: pd.DataFrame, origin_d: int, horizon: int, levels: Sequence[float]
     ) -> pd.DataFrame:

@@ -6,6 +6,15 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Daily features with every sales input at least 28 days old (lags, rolling means, standard
+  deviation, sale share), item age, prices and calendar, with feature- and target-leakage tests.
+- Global LightGBM daily models: Tweedie point model (power chosen on F1-F3) and pinball-loss
+  quantile models shared across Tweedie variants; early stopping inside the training window,
+  then a refit up to the cutoff.
+- `opticast lgbm-benchmark` (time and memory of one fit, extrapolated grid cost) and
+  `opticast lgbm` (validation report with feature importance); ADR 0002.
+- Model settings now enter forecast cache keys, so changing a model config never reuses
+  stale forecasts.
 - Backtest harness: weekly review origins with P-day targets kept inside each fold window,
   M5-style RMSSE/WRMSSE, scaled pinball, inclusive interval coverage with degenerate-interval
   share, randomised PIT for count forecasts, per-call profiling and a content-addressed cache.

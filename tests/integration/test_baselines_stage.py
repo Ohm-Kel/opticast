@@ -56,3 +56,42 @@ def test_baselines_stage_writes_results_and_report(tmp_path: Path, repo_root: Pa
         repo_root=work,
     )
     assert again[again["product"] == "daily"]["cached"].all()  # second run reuses forecasts
+
+
+def test_lgbm_stages_on_synthetic_data(tmp_path: Path, repo_root: Path) -> None:
+    pytest.importorskip("lightgbm")
+    from opticast.models.lgbm import LgbmSettings  # noqa: PLC0415
+    from opticast.models.lgbm_stage import run_benchmark, run_lgbm_daily  # noqa: PLC0415
+
+    spec = SyntheticSpec(n_days=260, items_per_dept=3, seed=4)
+    data_cfg = synthetic_config(load_data_config(repo_root), spec, tmp_path / "data")
+    write_raw_files(spec, data_cfg.paths.raw_dir)
+    run_ingest(data_cfg)
+    backtest = BacktestConfig(horizon=28, folds=FOLDS, eda_max_d=176)
+    settings = LgbmSettings(
+        params={"learning_rate": 0.1, "num_leaves": 7, "min_data_in_leaf": 5},
+        train_window_days=90,
+        valid_days=14,
+        num_boost_round=30,
+        early_stopping_rounds=5,
+        num_threads=1,
+        tweedie_powers=(1.1, 1.5),
+    )
+    work = tmp_path / "repo"
+    bench = run_benchmark(
+        data_cfg,
+        backtest,
+        settings,
+        load_forecast_config(repo_root),
+        load_inventory_config(repo_root),
+        repo_root=work,
+    )
+    assert bench["point_wall_s"] > 0 and bench["daily_grid_fits"] == 2 * 3 + 7 * 3
+    results = run_lgbm_daily(
+        data_cfg, backtest, settings, load_forecast_config(repo_root), repo_root=work
+    )
+    assert set(results["fold"]) == {"F1", "F2", "F3"}
+    assert (work / "artifacts" / "results" / "lgbm_selection.json").is_file()
+    assert (
+        "Tweedie power selected" in (work / "reports" / "validation" / "lgbm_daily.md").read_text()
+    )
