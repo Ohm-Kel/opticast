@@ -46,9 +46,11 @@
 
 - **Censored demand.** Recorded sales are capped by stock on the shelf: a zero can mean
   "out of stock", not "no demand". OptiCast uses observed sales as a demand proxy (D_t = y_t)
-  and so underestimates true demand on stockout days. A heuristic flag marks unlikely zero
-  runs (`opticast.eda.stockout`); flagged item-weeks are masked in a sensitivity analysis,
-  never deleted.
+  and so underestimates true demand on stockout days. Anomalous zero-sales runs (suspected
+  stockouts) are marked by a heuristic (`opticast.eda.zero_runs`, ADR 0008): a run is flagged
+  when it is improbable given the item's recent share of sale days. Without inventory data the
+  flag cannot be validated. It is used only in a sensitivity analysis that masks flagged
+  item-weeks; rows are never deleted.
 - **One store, one category.** Results describe CA_1 FOODS and may not transfer to other
   stores, categories or retailers.
 - **Prices are treated as known in advance** (planned prices), which is realistic for shelf

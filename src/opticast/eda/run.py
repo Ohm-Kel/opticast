@@ -20,7 +20,7 @@ from opticast.data.loader import load_eda_sales
 from opticast.eda import figures
 from opticast.eda.decompose import mstl_decompose, usable_periods, variance_shares
 from opticast.eda.demand_class import CLASSES, classify_items
-from opticast.eda.stockout import flag_stockout_runs
+from opticast.eda.zero_runs import ZeroRunRule, agreement_table, compare_rules, flag_zero_runs
 from opticast.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -91,6 +91,103 @@ def price_response(sales: pd.DataFrame, n_bins: int = 8) -> pd.DataFrame:
     return binned[["price_mid", "units_rel", "n"]]
 
 
+def _md_table(df: pd.DataFrame) -> str:
+    header = "| " + " | ".join(df.columns) + " |"
+    rule = "| " + " | ".join("---" for _ in df.columns) + " |"
+    body = ["| " + " | ".join(str(v) for v in row) + " |" for row in df.itertuples(index=False)]
+    return "\n".join([header, rule, *body])
+
+
+def _zero_run_analysis(
+    sales: pd.DataFrame, classes: pd.DataFrame, cfg: EdaConfig, *, cutoff: int, local_dir: Path
+) -> dict[str, Any]:
+    """Compare the three zero-run rules; write item-level examples to a local-only folder."""
+    base = cfg.zero_run_rule
+    min_history = int(base.get("min_history", 14))
+    prior_a = float(base.get("prior_a", 1.0))
+    prior_b = float(base.get("prior_b", 1.0))
+
+    def make(name: str, alpha: float, lookback: int = 28) -> ZeroRunRule:
+        return ZeroRunRule(
+            name,
+            alpha=alpha,
+            lookback=lookback,
+            min_history=min_history,
+            prior_a=prior_a,
+            prior_b=prior_b,
+        )
+
+    rules = [ZeroRunRule("global", alpha=a) for a in cfg.comparison_alphas]
+    rules += [
+        make(name, a, w)
+        for name in ("poisson", "occurrence")
+        for w in cfg.comparison_lookbacks
+        for a in cfg.comparison_alphas
+    ]
+    comparison = compare_rules(sales, classes, rules, cutoff_d=cutoff)
+
+    pct = lambda v: f"{v:.2%}"  # noqa: E731
+    shown = comparison.assign(
+        retrospective=comparison["flagged_day_share"].map(pct),
+        prospective=comparison["prospective_day_share"].map(pct),
+        item_weeks=comparison["flagged_week_share"].map(pct),
+        median_run=comparison["median_flagged_run_length"].map(lambda v: f"{v:.0f}"),
+    )[
+        [
+            "label",
+            "retrospective",
+            "prospective",
+            "item_weeks",
+            "items_with_flags",
+            "flagged_runs",
+            "median_run",
+        ]
+    ]
+    class_cols = [c for c in comparison.columns if c.startswith("share_")]
+    by_class = comparison[["label", *class_cols]].copy()
+    for column in class_cols:
+        by_class[column] = by_class[column].map(pct)
+    by_class.columns = ["label", *[c.removeprefix("share_") for c in class_cols]]
+
+    default = {name: make(name, 0.01) for name in ("global", "poisson", "occurrence")}
+    runs = agreement_table(sales, default, cutoff_d=cutoff, min_length=2)
+    flags = runs[["flag_global", "flag_poisson", "flag_occurrence"]]
+    runs["category"] = flags.apply(
+        lambda r: "+".join(n.removeprefix("flag_") for n, v in r.items() if v) or "none", axis=1
+    )
+    agreement = (
+        runs.groupby("category")
+        .agg(runs=("run_length", "size"), median_length=("run_length", "median"))
+        .reset_index()
+        .sort_values("runs", ascending=False)
+    )
+
+    sensitivity = make(str(base["rule"]), float(base["alpha"]), int(base["lookback"]))
+    flagged = flag_zero_runs(sales, sensitivity, cutoff_d=cutoff)
+    weeks = flagged.groupby(["item_id", "wm_yr_wk"])["sensitivity_week_mask"].first()
+
+    # Item-level examples stay local (licence, ADR 0006): data/ is git-ignored.
+    local_dir.mkdir(parents=True, exist_ok=True)
+    picks = [
+        group.sample(min(len(group), cfg.examples_per_category), random_state=0)
+        for _, group in runs.groupby("category")
+    ]
+    examples = pd.concat(picks).reset_index(drop=True) if picks else runs.head(0)
+    examples.to_csv(local_dir / "zero_run_examples.csv", index=False)
+    comparison.to_csv(local_dir / "zero_run_comparison.csv", index=False)
+    if not examples.empty:
+        figures.plot_run_examples(sales, examples, local_dir / "zero_run_examples.png")
+
+    return {
+        "comparison": comparison.to_dict(orient="records"),
+        "comparison_md": _md_table(shown),
+        "class_md": _md_table(by_class),
+        "agreement_md": _md_table(agreement),
+        "sensitivity_label": sensitivity.label,
+        "sensitivity_week_share": float(weeks.mean()),
+    }
+
+
 def _format_report(summary: dict[str, Any]) -> str:
     s = summary
     class_rows = "\n".join(
@@ -126,6 +223,9 @@ Source data content hash: `{s['data_content_sha256']}`.
 | --- | --- | --- |
 {class_rows}
 
+These shares motivate H3 (larger gains for intermittent and lumpy items); they do not test it.
+H3 is answered only by the inventory simulation on the test fold.
+
 ![Demand classes](figures/demand_classes.png)
 
 ## Calendar effects on store units (descriptive)
@@ -148,16 +248,34 @@ Share of detrended variance per component:
 ![Store total](figures/store_total.png)
 ![MSTL](figures/mstl.png)
 
-## Possible stockouts (heuristic, sensitivity analysis only)
+## Anomalous zero-sales runs (suspected stockouts; sensitivity analysis only)
 
-A zero run of length k is flagged when p0^k < {s['stockout']['run_probability']}, with p0 the
-item's zero rate on the training window.
+M5 has no inventory data, so no rule below can be validated as a stockout detector, and
+none is chosen for the share of days it flags. A zero run is flagged when it is improbable
+given the item's behaviour, assuming independent days (a heuristic). Flags are used only in
+a sensitivity analysis that masks flagged item-weeks; the primary analysis is unchanged.
 
-| Measure | Value |
-| --- | --- |
-| Flagged item-days | {s['stockout']['flagged_days_share'] * 100:.2f}% |
-| Flagged item-weeks (masked in sensitivity run) | {s['stockout']['flagged_weeks_share']:.2%} |
-| Items with at least one flagged day | {s['stockout']['items_with_flags']:,} |
+- **global**: zero rate over the whole training window (reference; uses days after the run
+  starts, so it is not available at detection time).
+- **poisson**: mean daily units over the W days before the run (mixes frequency and volume).
+- **occurrence**: smoothed share of sale days over the W days before the run (frequency only).
+
+Retrospective share: whole runs whose final length reaches k*. Prospective share: only the
+days from the k*-th zero on, i.e. what a real-time monitor could have raised.
+
+{s['zero_runs']['comparison_md']}
+
+Flagged-day share by demand class:
+
+{s['zero_runs']['class_md']}
+
+Agreement between the three rules (W = 28, alpha = 0.01) on zero runs of 2+ days:
+
+{s['zero_runs']['agreement_md']}
+
+Sensitivity specification used later: **{s['zero_runs']['sensitivity_label']}**, chosen
+because sale frequency, not volume, determines how unusual a zero run is. With it,
+{s['zero_runs']['sensitivity_week_share']:.2%} of item-weeks would be masked.
 
 ## Price and units (descriptive, not causal)
 
@@ -191,8 +309,12 @@ def run_eda(
     classes = classify_items(
         sales, cutoff_d=cutoff, adi_cutoff=eda_config.adi_cutoff, cv2_cutoff=eda_config.cv2_cutoff
     )
-    flagged = flag_stockout_runs(
-        sales, cutoff_d=cutoff, threshold=eda_config.stockout_run_probability
+    zero_runs = _zero_run_analysis(
+        sales,
+        classes,
+        eda_config,
+        cutoff=cutoff,
+        local_dir=data_config.paths.processed_dir / "eda_local",
     )
     effects = calendar_effects(sales)
     binned = price_response(sales)
@@ -218,7 +340,6 @@ def run_eda(
         if manifest_path.is_file()
         else "unknown"
     )
-    weeks = flagged.groupby(["item_id", "wm_yr_wk"])["stockout_week_mask"].first()
     summary: dict[str, Any] = {
         "generated_at": datetime.now(tz=UTC).strftime("%Y-%m-%d %H:%M UTC"),
         "store_id": data_config.store_id,
@@ -236,12 +357,7 @@ def run_eda(
         "class_counts": {k: int(v) for k, v in classes["demand_class"].value_counts().items()},
         "calendar_effects": effects,
         "decomposition": {"periods": periods, "variance_shares": variance_shares(decomposition)},
-        "stockout": {
-            "run_probability": eda_config.stockout_run_probability,
-            "flagged_days_share": float(flagged["possible_stockout"].mean()),
-            "flagged_weeks_share": float(weeks.mean()),
-            "items_with_flags": int(flagged.groupby("item_id")["possible_stockout"].any().sum()),
-        },
+        "zero_runs": zero_runs,
     }
 
     out.mkdir(parents=True, exist_ok=True)

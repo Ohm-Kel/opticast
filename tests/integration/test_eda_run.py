@@ -71,6 +71,23 @@ def test_eda_writes_report_figures_and_classes(
     classes = pd.read_parquet(out / "demand_class.parquet")
     assert set(classes["demand_class"]) <= {"smooth", "erratic", "intermittent", "lumpy"}
     assert sum(result.summary["class_counts"].values()) == result.summary["items"]
+    assert {r["rule"] for r in result.summary["zero_runs"]["comparison"]} == {
+        "global",
+        "poisson",
+        "occurrence",
+    }
+
+
+def test_item_level_outputs_stay_local(
+    built, tmp_path: Path, repo_root: Path  # type: ignore[no-untyped-def]
+) -> None:
+    config, _ = built
+    out = tmp_path / "eda"
+    result = _run(built, out, repo_root)
+    assert "FOODS_" not in result.report_file.read_text()  # no item ids in the public report
+    local = config.paths.processed_dir / "eda_local"
+    assert (local / "zero_run_examples.csv").is_file()
+    assert not list(out.rglob("zero_run_examples*"))
 
 
 def test_figures_are_byte_identical_on_rerun(

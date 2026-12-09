@@ -7,7 +7,8 @@ versions follow [Semantic Versioning](https://semver.org/).
 
 ### Added
 - EDA stage (`opticast eda`) reading only up to d_1829: Syntetos-Boylan demand classes,
-  heuristic stockout flag (mask, never delete), MSTL decomposition with statsforecast,
+  anomalous zero-sales run comparison (global, local Poisson, local sale-occurrence rules;
+  retrospective and prospective flags; ADR 0008), MSTL decomposition with statsforecast,
   calendar and price descriptives, deterministic matplotlib figures, generated report.
 - `load_eda_sales` with an enforced EDA boundary.
 - Data card and ADR 0006 (data licence: non-commercial use, no redistribution).

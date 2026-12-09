@@ -7,6 +7,7 @@ spurious changes and lets a test check that the figure step is deterministic.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 import matplotlib
@@ -18,6 +19,8 @@ import numpy as np
 import pandas as pd
 
 from opticast.eda.demand_class import CLASSES
+
+logging.getLogger("matplotlib").setLevel(logging.WARNING)  # silence category-unit INFO noise
 
 _WEEK_ORDER = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
 _CLASS_COLOURS = {
@@ -141,4 +144,26 @@ def plot_demand_classes(
         ylabel="CV² of non-zero sizes",
     )
     ax.legend(frameon=False, fontsize=8, markerscale=2)
+    return _save(fig, path)
+
+
+def plot_run_examples(
+    sales: pd.DataFrame, examples: pd.DataFrame, path: Path, window: int = 35
+) -> Path:
+    """Local-only figure: each example run with ``window`` days of context either side.
+
+    Shows item-level sales, so it is written outside ``reports/`` (licence, ADR 0006).
+    """
+    n = max(len(examples), 1)
+    fig, axes = plt.subplots(n, 1, figsize=(10, 1.8 * n), squeeze=False)
+    for ax, (_, run) in zip(axes[:, 0], examples.iterrows(), strict=False):
+        start, length = int(run["run_start_d"]), int(run["run_length"])
+        item = sales[
+            (sales["item_id"] == run["item_id"])
+            & sales["d_num"].between(start - window, start + length + window)
+        ]
+        ax.bar(item["d_num"], item["sales"], width=1.0, color="#2a6f97")
+        ax.axvspan(start - 0.5, start + length - 0.5, color="#9e2a2b", alpha=0.15)
+        ax.set_title(f"{run['item_id']} | run {length} d | {run['category']}", fontsize=8)
+        ax.tick_params(labelsize=7)
     return _save(fig, path)
