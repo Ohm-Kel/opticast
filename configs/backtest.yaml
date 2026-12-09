@@ -1,0 +1,26 @@
+# Rolling-origin folds. These values are fixed by docs/SPEC.md and must never change.
+# Day numbers are M5 "d_" indices (d_1 = 2011-01-29).
+horizon: 28
+folds:
+  - name: F1
+    train_end_d: 1829
+    window_start_d: 1830
+    window_end_d: 1857
+    role: validation
+  - name: F2
+    train_end_d: 1857
+    window_start_d: 1858
+    window_end_d: 1885
+    role: validation
+  - name: F3
+    train_end_d: 1885
+    window_start_d: 1886
+    window_end_d: 1913
+    role: validation
+  - name: F4
+    train_end_d: 1913
+    window_start_d: 1914
+    window_end_d: 1941
+    role: test
+# EDA that informs design may only read up to the first training cutoff.
+eda_max_d: 1829
