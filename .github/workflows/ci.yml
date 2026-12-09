@@ -17,8 +17,14 @@ jobs:
         with:
           python-version: "3.12"
           enable-cache: true
-      - name: Install locked environment
-        run: uv sync --locked
+      - name: Install environment (locked when uv.lock is committed)
+        run: |
+          if [ -f uv.lock ]; then
+            uv sync --locked
+          else
+            echo "::warning::uv.lock missing; installing unpinned. Run 'uv lock' and commit uv.lock."
+            uv sync
+          fi
       - name: Lint
         run: |
           uv run ruff check src tests
