@@ -136,7 +136,10 @@ def run_ingest(config: DataConfig, *, repo_root: Path | None = None) -> IngestRe
         for name in SQL_FILES:
             for statement in split_statements(render_sql(load_sql(name), params)):
                 con.execute(statement)
-        raw_items = int(con.execute("SELECT count(DISTINCT item_id) FROM wide_scope").fetchone()[0])
+        count_row = con.execute("SELECT count(DISTINCT item_id) FROM wide_scope").fetchone()
+        if count_row is None:  # COUNT always returns a row; guard keeps the type checker honest
+            raise IngestError("Could not count items in the raw scope.")
+        raw_items = int(count_row[0])
         never_sold = [
             row[0]
             for row in con.execute(
