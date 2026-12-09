@@ -1,0 +1,8 @@
+# Quantile products (docs/SPEC.md, Forecasting methodology).
+daily_levels: [0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95]
+protection_levels: [0.50, 0.60, 0.70, 0.75, 0.80, 0.85, 0.90, 0.925, 0.95, 0.975, 0.99]
+# Trailing history used by the empirical baseline and residual-quantile methods (days).
+history_window: 365
+# Croston-SBA smoothing constant: fixed, never tuned (CLAUDE.md).
+sba_alpha: 0.1
+seed: 42

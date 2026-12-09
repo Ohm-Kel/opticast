@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
-> Status: **Day 2 of 14**: data pipeline and EDA. The full README (results, demo, architecture)
+> Status: **Day 3 of 14**: data pipeline, EDA, backtest harness and baselines. The full README (results, demo, architecture)
 > arrives with the core release on 20 December 2026. The specification is in
 > [`docs/SPEC.md`](docs/SPEC.md).
 
@@ -31,7 +31,11 @@ make download data
 # 3. Exploratory analysis (reads up to d_1829 only) -> reports/eda/eda.md
 make eda
 
-# 4. Checks
+# 4. Baselines on validation folds F1-F3 -> reports/validation/baselines.md, MLflow
+make baselines
+make mlflow        # optional: browse runs at http://127.0.0.1:5000
+
+# 5. Checks
 make check
 ```
 
