@@ -38,9 +38,9 @@ class EdaResult:
 
 def store_daily(sales: pd.DataFrame) -> pd.DataFrame:
     """Store-level units per day (sum over items)."""
-    daily = sales.groupby("date", as_index=False)["sales"].sum()
+    daily = sales.groupby("date", as_index=False).agg(units=("sales", "sum"))
     daily["date"] = pd.to_datetime(daily["date"])
-    return daily.rename(columns={"sales": "units"}).sort_values("date").reset_index(drop=True)
+    return daily.sort_values("date").reset_index(drop=True)
 
 
 def calendar_effects(sales: pd.DataFrame) -> dict[str, tuple[float, float]]:
@@ -81,7 +81,11 @@ def price_response(sales: pd.DataFrame, n_bins: int = 8) -> pd.DataFrame:
     clipped = weekly[weekly["price_rel"].between(lo, hi)]
     if clipped.empty or lo == hi:
         return pd.DataFrame(columns=["price_mid", "units_rel", "n"])
-    bins = pd.cut(clipped["price_rel"], bins=np.linspace(lo, hi, n_bins + 1), include_lowest=True)
+    bins = pd.cut(
+        clipped["price_rel"],
+        bins=[float(v) for v in np.linspace(lo, hi, n_bins + 1)],
+        include_lowest=True,
+    )
     binned = (
         clipped.groupby(bins, observed=True)
         .agg(units_rel=("units_rel", "mean"), n=("units_rel", "size"))

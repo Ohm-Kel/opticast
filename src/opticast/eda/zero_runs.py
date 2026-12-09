@@ -111,7 +111,7 @@ def annotate_runs(sales: pd.DataFrame, lookbacks: tuple[int, ...] = (28,)) -> pd
     by_item = df.groupby("item_id")
     position = by_item.cumcount()  # number of earlier days of this item
     cum_units = by_item["sales"].cumsum()
-    cum_pos = df["sales"].gt(0).groupby(df["item_id"]).cumsum()
+    cum_pos = df["sales"].gt(0).astype(int).groupby(df["item_id"]).cumsum()
     for w in lookbacks:
         # Totals over the w days strictly before each row, from cumulative sums.
         units_before = cum_units.groupby(df["item_id"]).shift(1, fill_value=0)

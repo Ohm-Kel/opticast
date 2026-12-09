@@ -45,9 +45,9 @@ def demand_statistics(sales: pd.DataFrame, *, cutoff_d: int) -> pd.DataFrame:
         {
             "n_days": n_days,
             "n_nonzero": n_nonzero,
-            "adi": n_days / n_nonzero.replace(0, np.nan),
+            "adi": n_days.astype(float) / n_nonzero.astype(float).replace(0.0, np.nan),
             "cv2": var_size / mean_size**2,
-            "zero_share": 1.0 - n_nonzero / n_days,
+            "zero_share": 1.0 - n_nonzero.astype(float) / n_days.astype(float),
             "mean_daily_sales": grouped.mean(),
         }
     )
