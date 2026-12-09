@@ -242,8 +242,14 @@ def run_lgbm_daily(
     table = with_fold_mean(results, DAILY_COLUMNS)
     timing_md = (
         "\n".join(
-            f"| {row.label} | {int(row.fits_n)} | {row.mean_s:.1f} | {row.total_s:.1f} |"
-            for row in timing.itertuples()
+            f"| {label} | {n} | {mean_s:.1f} | {total_s:.1f} |"
+            for label, n, mean_s, total_s in zip(
+                timing["label"].astype(str).tolist(),
+                timing["fits_n"].astype(int).tolist(),
+                timing["mean_s"].astype(float).tolist(),
+                timing["total_s"].astype(float).tolist(),
+                strict=True,
+            )
         )
         if not timing.empty
         else "| (all cached) | | | |"
