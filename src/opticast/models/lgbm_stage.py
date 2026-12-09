@@ -233,14 +233,16 @@ def run_lgbm_daily(
         ]
     )
     timing = (
-        fits.groupby("label")["wall_s"].agg(["count", "mean", "sum"]).reset_index()
+        fits.groupby("label")["wall_s"]
+        .agg(fits_n="count", mean_s="mean", total_s="sum")
+        .reset_index()
         if not fits.empty
         else pd.DataFrame()
     )
     table = with_fold_mean(results, DAILY_COLUMNS)
     timing_md = (
         "\n".join(
-            f"| {row.label} | {int(row.count)} | {row.mean:.1f} | {row.sum:.1f} |"
+            f"| {row.label} | {int(row.fits_n)} | {row.mean_s:.1f} | {row.total_s:.1f} |"
             for row in timing.itertuples()
         )
         if not timing.empty
