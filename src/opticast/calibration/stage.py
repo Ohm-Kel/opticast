@@ -303,6 +303,7 @@ def write_outputs(
         results, repo_root / "reports" / "validation" / "figures" / "pit_daily.png"
     )
     report = repo_root / "reports" / "validation" / "quantiles.md"
+    report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(
         _report_text(results, decision, data_hash, backtest_cfg, fit_times, figure is not None),
         encoding="utf-8",

@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
-> Status: **Day 4 of 14**: data pipeline, EDA, backtest harness, baselines and LightGBM daily models. The full README (results, demo, architecture)
+> Status: **Day 5 of 14**: data pipeline, EDA, backtest harness, baselines, LightGBM daily models and P-day quantiles with conformal calibration. The full README (results, demo, architecture)
 > arrives with the core release on 20 December 2026. The specification is in
 > [`docs/SPEC.md`](docs/SPEC.md).
 

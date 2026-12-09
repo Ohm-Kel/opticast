@@ -6,6 +6,19 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Direct P-day quantile models (`LightGBMCumulative`): one global pinball-loss model per level
+  and P on the protection-period total, trained only on origins with s + P <= cutoff and
+  applied at later review origins without refitting; feature- and target-leakage tests.
+- Interpolation from a target level tau* to an order-up-to level: crossing repair, linear
+  interpolation inside the grid, clamping with a flag outside it, rounding up, clipping at 0;
+  inverse empirical CDF for sample-based models.
+- Rolling split-conformal calibration per quantile level in item-scale units, with sources
+  fixed in `configs/backtest.yaml` (F1 <- F0, F2 <- F1, F3 <- F1-F2, F4 <- F1-F3); pseudo-fold
+  F0 (refit at d_1801) calibrates F1. ADR 0009.
+- `opticast quantiles` (`make quantiles-p10`, `make quantiles`): raw and conformal coverage,
+  degenerate-interval share, randomised PIT figure, the conformal decision frozen in
+  `configs/frozen/conformal.yaml`, and `reports/validation/quantiles.md`.
+- P-day forecast cache keys no longer depend on which other P values a run includes.
 - Daily features with every sales input at least 28 days old (lags, rolling means, standard
   deviation, sale share), item age, prices and calendar, with feature- and target-leakage tests.
 - Global LightGBM daily models: Tweedie point model (power chosen on F1-F3) and pinball-loss
