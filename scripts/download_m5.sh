@@ -2,15 +2,20 @@
 # Download the M5 competition files from Kaggle into data/raw/.
 # Prerequisites: accept the competition rules on
 #   https://www.kaggle.com/competitions/m5-forecasting-accuracy/rules
-# and save your API token to ~/.kaggle/kaggle.json (chmod 600).
+# and authenticate in one of these ways:
+#   - new API token (starts with KGAT_): save it to ~/.kaggle/access_token (chmod 600)
+#     or export KAGGLE_API_TOKEN=...
+#   - legacy key file: ~/.kaggle/kaggle.json, or KAGGLE_USERNAME + KAGGLE_KEY
 set -euo pipefail
 
 RAW_DIR="${OPTICAST_DATA_DIR:-data}/raw"
 COMPETITION="m5-forecasting-accuracy"
 NEEDED=(sales_train_evaluation.csv calendar.csv sell_prices.csv)
 
-if [[ ! -f "${HOME}/.kaggle/kaggle.json" && -z "${KAGGLE_USERNAME:-}" ]]; then
-  echo "error: no Kaggle token. Save it to ~/.kaggle/kaggle.json or set KAGGLE_USERNAME/KAGGLE_KEY." >&2
+if [[ ! -f "${HOME}/.kaggle/access_token" && -z "${KAGGLE_API_TOKEN:-}" \
+      && ! -f "${HOME}/.kaggle/kaggle.json" && -z "${KAGGLE_USERNAME:-}" ]]; then
+  echo "error: no Kaggle credentials. Save your KGAT_ token to ~/.kaggle/access_token" >&2
+  echo "       (or export KAGGLE_API_TOKEN), or use a legacy ~/.kaggle/kaggle.json." >&2
   exit 1
 fi
 if ! command -v kaggle >/dev/null 2>&1; then
