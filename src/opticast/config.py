@@ -7,7 +7,7 @@ this module turns it into immutable dataclasses so code never passes raw dicts a
 from __future__ import annotations
 
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
@@ -101,6 +101,19 @@ class BacktestConfig:
     horizon: int
     folds: tuple[Fold, ...]
     eda_max_d: int
+    calibration_fold: Fold | None = None
+    calibration_sources: dict[str, tuple[str, ...]] = field(default_factory=dict)
+
+    @property
+    def validation_folds(self) -> tuple[Fold, ...]:
+        return tuple(fold for fold in self.folds if fold.role == "validation")
+
+    def fold(self, name: str) -> Fold:
+        """Look up a fold (including the calibration fold) by name."""
+        for candidate in (*self.folds, self.calibration_fold):
+            if candidate is not None and candidate.name == name:
+                return candidate
+        raise ConfigError(f"Unknown fold {name!r}.")
 
     @property
     def test_fold(self) -> Fold:
@@ -182,9 +195,44 @@ def load_backtest_config(root: Path | None = None) -> BacktestConfig:
     for earlier, later in pairwise(folds):
         if later.window_start_d <= earlier.window_end_d:
             raise ConfigError(f"{earlier.name} and {later.name} overlap.")
-    config = BacktestConfig(horizon=horizon, folds=folds, eda_max_d=int(raw["eda_max_d"]))
+    calibration_fold = None
+    sources: dict[str, tuple[str, ...]] = {}
+    if "calibration" in raw:
+        cal = raw["calibration"]
+        item = cal["fold"]
+        calibration_fold = Fold(
+            name=str(item["name"]),
+            train_end_d=int(item["train_end_d"]),
+            window_start_d=int(item["window_start_d"]),
+            window_end_d=int(item["window_end_d"]),
+            role="calibration",
+        )
+        sources = {str(k): tuple(str(v) for v in vals) for k, vals in cal["sources"].items()}
+    config = BacktestConfig(
+        horizon=horizon,
+        folds=folds,
+        eda_max_d=int(raw["eda_max_d"]),
+        calibration_fold=calibration_fold,
+        calibration_sources=sources,
+    )
     _ = config.test_fold  # validates exactly one test fold
+    _check_calibration(config)
     return config
+
+
+def _check_calibration(config: BacktestConfig) -> None:
+    """Calibration scores for a fold may only come from periods that end before it starts."""
+    for target, names in config.calibration_sources.items():
+        fold = config.fold(target)
+        for name in names:
+            source = config.fold(name)
+            if source.window_end_d > fold.train_end_d:
+                raise ConfigError(
+                    f"{target} cannot be calibrated on {name}: {name} ends after {target}'s "
+                    "training cutoff."
+                )
+        if not names:
+            raise ConfigError(f"{target} has no calibration source.")
 
 
 @dataclass(frozen=True)
@@ -230,6 +278,8 @@ class ForecastConfig:
     history_window: int
     sba_alpha: float
     seed: int
+    conformal_trigger: float = 0.03
+    conformal_check_levels: tuple[float, ...] = (0.80, 0.90)
 
 
 @dataclass(frozen=True)
@@ -266,6 +316,10 @@ def load_forecast_config(root: Path | None = None) -> ForecastConfig:
         history_window=int(raw["history_window"]),
         sba_alpha=alpha,
         seed=int(raw["seed"]),
+        conformal_trigger=float(raw.get("conformal", {}).get("trigger", 0.03)),
+        conformal_check_levels=tuple(
+            float(v) for v in raw.get("conformal", {}).get("check_levels", (0.80, 0.90))
+        ),
     )
 
 

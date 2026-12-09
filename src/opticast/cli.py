@@ -13,6 +13,10 @@ Day 3:
 Day 4:
     opticast lgbm-benchmark       time one Tweedie and one quantile LightGBM fit on F1
     opticast lgbm                 score LightGBM daily models (all Tweedie powers) on F1-F3
+
+Day 5:
+    opticast quantiles            P-day quantile models, raw coverage, conformal decision
+                                  (--periods 10 runs P = 10 only; default: all configured P)
 """
 
 from __future__ import annotations
@@ -181,6 +185,45 @@ def _cmd_lgbm(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_quantiles(args: argparse.Namespace) -> int:
+    from opticast.calibration.stage import run_quantiles  # noqa: PLC0415
+    from opticast.config import ConfigError  # noqa: PLC0415
+
+    x = _lgbm_inputs(args)
+    configured = list(x.inventory.protection_periods)
+    periods = args.periods or configured
+    unknown = sorted(set(periods) - set(configured))
+    if unknown:
+        log.error(
+            "quantiles.failed", extra={"error": f"P not in configs/inventory.yaml: {unknown}"}
+        )
+        return 1
+    try:
+        results, decision = run_quantiles(
+            load_data_config(),
+            load_backtest_config(),
+            x.forecast,
+            repo_root=x.repo,
+            periods=periods,
+            tracker=x.tracker,
+        )
+    except ConfigError as error:
+        log.error("quantiles.failed", extra={"error": str(error)})
+        return 1
+    switched = [
+        f"{d['model']}/{d['product']}/{d['P']}" for d in decision["decisions"] if d["conformal"]
+    ]
+    log.info(
+        "quantiles.ok",
+        extra={
+            "rows": len(results),
+            "conformal_on": switched,
+            "report": "reports/validation/quantiles.md",
+        },
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser (kept separate so it can be tested)."""
     parser = argparse.ArgumentParser(
@@ -213,6 +256,13 @@ def build_parser() -> argparse.ArgumentParser:
     lgbm = sub.add_parser("lgbm", help="Score LightGBM daily models on F1-F3")
     lgbm.add_argument("--no-mlflow", action="store_true")
     lgbm.set_defaults(func=_cmd_lgbm)
+
+    quant = sub.add_parser("quantiles", help="P-day quantiles and calibration on F0-F3")
+    quant.add_argument("--no-mlflow", action="store_true")
+    quant.add_argument(
+        "--periods", type=int, nargs="+", default=None, help="P values (default: all configured)"
+    )
+    quant.set_defaults(func=_cmd_quantiles)
     return parser
 
 

@@ -86,15 +86,34 @@ def fit_booster(
     settings: LgbmSettings,
     params: dict[str, Any],
 ) -> tuple[Any, int]:
-    """Early-stop on the last ``valid_days`` of ``train``, then refit on all of it."""
+    """Daily model: early-stop on the last ``valid_days`` target days, then refit on all."""
+    last = int(train["d_num"].max())
+    inner = train["d_num"] <= last - settings.valid_days
+    return fit_with_holdout(
+        train, inner.to_numpy(), (~inner).to_numpy(), settings, params, list(FEATURES), "sales"
+    )
+
+
+def fit_with_holdout(
+    train: pd.DataFrame,
+    inner_mask: np.ndarray,
+    valid_mask: np.ndarray,
+    settings: LgbmSettings,
+    params: dict[str, Any],
+    features: list[str],
+    target: str,
+) -> tuple[Any, int]:
+    """Early-stop on ``valid_mask`` rows while training on ``inner_mask`` rows, then refit
+    every row of ``train`` with the chosen number of trees. Both masks lie inside ``train``,
+    so no row after the caller's cutoff is ever touched."""
     import lightgbm as lgb  # noqa: PLC0415  (optional heavy dependency)
 
-    last = int(train["d_num"].max())
-    inner = train[train["d_num"] <= last - settings.valid_days]
-    valid = train[train["d_num"] > last - settings.valid_days]
-    features = list(FEATURES)
-    dtrain = lgb.Dataset(inner[features], inner["sales"], free_raw_data=False)
-    dvalid = lgb.Dataset(valid[features], valid["sales"], reference=dtrain, free_raw_data=False)
+    inner = train[inner_mask]
+    valid = train[valid_mask]
+    if inner.empty or valid.empty:
+        raise ValueError("early stopping needs non-empty training and validation rows")
+    dtrain = lgb.Dataset(inner[features], inner[target], free_raw_data=False)
+    dvalid = lgb.Dataset(valid[features], valid[target], reference=dtrain, free_raw_data=False)
     probe = lgb.train(
         params,
         dtrain,
@@ -103,7 +122,7 @@ def fit_booster(
         callbacks=[lgb.early_stopping(settings.early_stopping_rounds, verbose=False)],
     )
     best = max(int(probe.best_iteration or settings.num_boost_round), 1)
-    full = lgb.Dataset(train[features], train["sales"])
+    full = lgb.Dataset(train[features], train[target])
     return lgb.train(params, full, num_boost_round=best), best
 
 
@@ -128,7 +147,7 @@ class FittedInfo:
 class LightGBMDaily:
     """Tweedie point model plus pinball-loss quantile models, refitted at each cutoff."""
 
-    has_period_product = False  # the P-day model arrives on Day 5
+    has_period_product = False  # P-day quantiles come from LightGBMCumulative
 
     def __init__(
         self,

@@ -24,3 +24,17 @@ folds:
     role: test
 # EDA that informs design may only read up to the first training cutoff.
 eda_max_d: 1829
+# Calibration (docs/SPEC.md, Calibration). Conformal scores for a fold come only from periods
+# that end before its cutoff. F0 is a pseudo-fold inside F1's training window: models are refit
+# on data up to d_1801 and forecast d_1802-d_1829, which are F1's last 28 training days.
+calibration:
+  fold:
+    name: F0
+    train_end_d: 1801
+    window_start_d: 1802
+    window_end_d: 1829
+  sources:
+    F1: [F0]
+    F2: [F1]
+    F3: [F1, F2]
+    F4: [F1, F2, F3]

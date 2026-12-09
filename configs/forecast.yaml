@@ -6,3 +6,8 @@ history_window: 365
 # Croston-SBA smoothing constant: fixed, never tuned (CLAUDE.md).
 sba_alpha: 0.1
 seed: 42
+# Conformal switch (docs/SPEC.md, Calibration): turned on for a model and product when its
+# raw F1-F3 mean coverage misses a checked level by more than `trigger` (3 points), then frozen.
+conformal:
+  trigger: 0.03
+  check_levels: [0.80, 0.90]

@@ -1,4 +1,4 @@
-.PHONY: setup download data data-synthetic eda baselines mlflow lgbm-benchmark lgbm test test-fast lint format typecheck check clean
+.PHONY: setup download data data-synthetic eda baselines mlflow lgbm-benchmark lgbm quantiles quantiles-p10 test test-fast lint format typecheck check clean
 
 setup:            ## install the locked environment and git hooks
 	uv sync
@@ -24,6 +24,12 @@ lgbm-benchmark:   ## time one Tweedie and one quantile LightGBM fit on F1 (run b
 
 lgbm:             ## LightGBM daily models (all Tweedie powers) on F1-F3
 	uv run opticast lgbm
+
+quantiles-p10:    ## P = 10 quantile models only, raw coverage and conformal decision (run first)
+	uv run opticast quantiles --periods 10
+
+quantiles:        ## P-day quantile models for every configured P, calibration report (after lgbm)
+	uv run opticast quantiles
 
 mlflow:           ## MLflow UI on the local SQLite store (http://127.0.0.1:5000)
 	uv run mlflow ui --backend-store-uri sqlite:///mlflow/mlflow.db --port 5000

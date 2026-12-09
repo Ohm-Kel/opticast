@@ -12,7 +12,7 @@ Every forecast call is profiled and cached; every fold's metrics go to the track
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
@@ -81,7 +81,13 @@ def _cached(
 ) -> tuple[pd.DataFrame, bool]:
     if cache is None:
         return compute(), False
-    key = cache_key(stage, data_hash=settings.data_hash, config={**settings.as_dict(), **config})
+    base = settings.as_dict()
+    if stage.startswith("forecast_period/"):
+        # A P-day forecast depends on its own P (in ``config``), not on which other P values
+        # the run includes, so running P = 10 first and 8 and 14 later reuses the P = 10 files.
+        base.pop("protection_periods")
+        base.pop("horizon")
+    key = cache_key(stage, data_hash=settings.data_hash, config={**base, **config})
     return cache.get_or_compute(stage, key, compute)
 
 
@@ -151,8 +157,16 @@ def run_backtest(
     *,
     tracker: Tracker | None = None,
     cache: FrameCache | None = None,
+    frames: dict[tuple[str, str, int], pd.DataFrame] | None = None,
 ) -> pd.DataFrame:
-    """Score ``model`` on ``folds``; return one row per (fold, product, P) with metrics."""
+    """Score ``model`` on ``folds``; return one row per (fold, product, P) with metrics.
+
+    Models may set ``has_daily_product`` / ``has_period_product`` to False to skip a product,
+    and may define ``begin_fold(cutoff)`` to learn the fold's training cutoff (models fitted
+    once per fold, then applied at later review origins). If ``frames`` is given, the scored
+    item-level forecast frames (with realised ``y``) are stored in it under
+    (fold, product, P); they feed calibration and never leave the machine.
+    """
     if any(fold.role == "test" for fold in folds):
         raise PermissionError(
             "run_backtest is for validation folds; the test fold has its own "
@@ -166,31 +180,13 @@ def run_backtest(
             ["item_id", "d_num", "sales"]
         ].rename(columns={"d_num": "target_d", "sales": "y"})
         model_cfg = dict(getattr(model, "cache_config", {}))
-        with profile(f"{model.name}.{fold.name}.daily") as prof:
-            forecast, was_cached = _cached(
-                cache,
-                f"forecast_daily/{model.name}",
-                settings,
-                {"fold": fold.name, "origin": fold.train_end_d, "model": model_cfg},
-                lambda h=history, f=fold: model.forecast_daily(
-                    h, f.train_end_d, settings.horizon, settings.daily_levels
-                ),
-            )
-        metrics = score_daily(
-            forecast, actuals, history, settings.daily_levels, fold.train_end_d, rng
-        )
-        metrics.update(prof.as_metrics("forecast_"))
-        rows.append(
-            {
-                "model": model.name,
-                "fold": fold.name,
-                "product": "daily",
-                "P": 0,
-                "cached": was_cached,
-                **metrics,
-            }
-        )
-        _log(tracker, model.name, fold.name, "daily", 0, settings, metrics)
+        begin = getattr(model, "begin_fold", None)
+        if callable(begin):
+            begin(fold.train_end_d)
+        if getattr(model, "has_daily_product", True):
+            row = _daily_row(model, fold, history, actuals, settings, model_cfg, cache, rng, frames)
+            rows.append(row)
+            _log(tracker, model.name, fold.name, "daily", 0, settings, row)
 
         scales = naive_scales(history)
         periods = settings.protection_periods if getattr(model, "has_period_product", True) else []
@@ -217,6 +213,8 @@ def run_backtest(
             if not pieces:
                 continue
             joined = pd.concat(pieces, ignore_index=True)
+            if frames is not None:
+                frames[(fold.name, "period", p)] = joined
             pmetrics = score_period(joined, scales, settings.protection_levels, p)
             pmetrics["forecast_wall_s"] = wall
             rows.append(
@@ -233,6 +231,44 @@ def run_backtest(
     return pd.DataFrame(rows)
 
 
+def _daily_row(
+    model: Forecaster,
+    fold: Fold,
+    history: pd.DataFrame,
+    actuals: pd.DataFrame,
+    settings: BacktestSettings,
+    model_cfg: dict[str, Any],
+    cache: FrameCache | None,
+    rng: np.random.Generator,
+    frames: dict[tuple[str, str, int], pd.DataFrame] | None,
+) -> dict[str, Any]:
+    """Forecast, score and (optionally) keep the daily product of one fold."""
+    with profile(f"{model.name}.{fold.name}.daily") as prof:
+        forecast, was_cached = _cached(
+            cache,
+            f"forecast_daily/{model.name}",
+            settings,
+            {"fold": fold.name, "origin": fold.train_end_d, "model": model_cfg},
+            lambda: model.forecast_daily(
+                history, fold.train_end_d, settings.horizon, settings.daily_levels
+            ),
+        )
+    if frames is not None:
+        frames[(fold.name, "daily", 0)] = forecast.merge(
+            actuals, on=["item_id", "target_d"], how="inner"
+        )
+    metrics = score_daily(forecast, actuals, history, settings.daily_levels, fold.train_end_d, rng)
+    metrics.update(prof.as_metrics("forecast_"))
+    return {
+        "model": model.name,
+        "fold": fold.name,
+        "product": "daily",
+        "P": 0,
+        "cached": was_cached,
+        **metrics,
+    }
+
+
 def _period_or_empty(
     model: Forecaster, history: pd.DataFrame, origin: int, p: int, levels: Sequence[float]
 ) -> pd.DataFrame:
@@ -247,7 +283,7 @@ def _log(
     product: str,
     p: int,
     settings: BacktestSettings,
-    metrics: dict[str, float],
+    metrics: Mapping[str, Any],
 ) -> None:
     if tracker is None:
         return
