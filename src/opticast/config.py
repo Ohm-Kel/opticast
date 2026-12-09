@@ -185,3 +185,37 @@ def load_backtest_config(root: Path | None = None) -> BacktestConfig:
     config = BacktestConfig(horizon=horizon, folds=folds, eda_max_d=int(raw["eda_max_d"]))
     _ = config.test_fold  # validates exactly one test fold
     return config
+
+
+@dataclass(frozen=True)
+class EdaConfig:
+    """Settings for exploratory analysis (``configs/eda.yaml``)."""
+
+    output_dir: Path
+    adi_cutoff: float
+    cv2_cutoff: float
+    periods: tuple[int, ...]
+    zero_run_rule: dict[str, Any]
+    comparison_lookbacks: tuple[int, ...]
+    comparison_alphas: tuple[float, ...]
+    examples_per_category: int
+
+
+def load_eda_config(root: Path | None = None) -> EdaConfig:
+    """Load ``configs/eda.yaml``; ``output_dir`` is resolved against the repository root."""
+    repo = root or find_repo_root()
+    raw = _read_yaml(repo / "configs" / "eda.yaml")
+    flag = raw["zero_run_flag"]
+    alphas = tuple(float(a) for a in flag["comparison"]["alphas"])
+    if not all(0.0 < a < 1.0 for a in alphas):
+        raise ConfigError("zero_run_flag.comparison.alphas must be in (0, 1).")
+    return EdaConfig(
+        output_dir=repo / str(raw["output_dir"]),
+        adi_cutoff=float(raw["demand_class"]["adi_cutoff"]),
+        cv2_cutoff=float(raw["demand_class"]["cv2_cutoff"]),
+        periods=tuple(int(p) for p in raw["decomposition"]["periods"]),
+        zero_run_rule=dict(flag["sensitivity_rule"]),
+        comparison_lookbacks=tuple(int(w) for w in flag["comparison"]["lookbacks"]),
+        comparison_alphas=alphas,
+        examples_per_category=int(flag["examples_per_category"]),
+    )

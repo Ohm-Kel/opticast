@@ -34,7 +34,8 @@ Pydantic, Streamlit, Plotly, Docker. PyTorch only for the DeepAR extension. Ask 
 - Policy A: daily sigma * sqrt(P). Policy D: sigma_P from P-day cumulative errors, no sqrt(P).
 - Croston-SBA uses fixed alpha = 0.1; it is never tuned.
 - Calibration uses only periods before the fold being calibrated. PIT for counts is randomised.
-- Stockout sensitivity masks flagged item-weeks; it never deletes rows.
+- Anomalous zero-run (suspected stockout) sensitivity masks flagged item-weeks; it never deletes
+  rows. Rule parameters come only from days before each run (ADR 0008).
 - Policy parameters are tuned on F1-F3 and written to configs/frozen/; never tuned on F4.
 - Holm is applied to bootstrap p-values across H1-H4; CIs are unadjusted and labelled approximate.
 - Never report validation and test numbers in the same table or pool them.

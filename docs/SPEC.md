@@ -96,7 +96,7 @@ The first release covers store CA\_1, FOODS category: 1,437 items, daily from 20
 
 **Why the proxy is biased.** Walmart's own stockouts censor yₜ: a zero can mean "no stock", not "no demand". Using yₜ as demand underestimates true demand on those days, which flatters every policy equally in level but not necessarily in ranking. Models are trained on yₜ, not on simulated Fₜ, so the simulator never feeds back into training.
 
-**Possible-stockout flag (heuristic, documented as such).** For each item, take its zero-sales rate p₀ on the training window. A run of k zero days is flagged when it is unlikely under independent daily zeros, with k the smallest integer where p₀ᵏ < 0.01. Flagged item-weeks stay in the main analysis. The sensitivity run keeps every day in the series, so lags and weekly structure are unchanged. It masks flagged item-weeks out of metric and cost aggregation and gives flagged days zero weight in training. The share flagged is reported.
+**Anomalous zero-sales runs (suspected stockouts; heuristic, ADR 0008).** A zero run is flagged when it is improbable given the item's share of sale days over the 28 days before the run starts (Beta(1, 1)-smoothed), at probability 0.01 under independent days. Global zero-rate and local Poisson-rate rules are compared descriptively on pre-F1 data. Parameters use only days before each run; retrospective (whole-run) and prospective (from the k*-th zero day) flags are reported separately. No rule is validated, since M5 has no inventory data. The sensitivity run keeps every day in the series, masks flagged item-weeks out of metric and cost aggregation, and gives flagged days zero training weight. The share flagged is reported.
 
 **Other assumptions**
 
@@ -523,7 +523,8 @@ Pydantic, Streamlit, Plotly, Docker. PyTorch only for the DeepAR extension. Ask 
 - Policy A: daily sigma * sqrt(P). Policy D: sigma_P from P-day cumulative errors, no sqrt(P).
 - Croston-SBA uses fixed alpha = 0.1; it is never tuned.
 - Calibration uses only periods before the fold being calibrated. PIT for counts is randomised.
-- Stockout sensitivity masks flagged item-weeks; it never deletes rows.
+- Anomalous zero-run (suspected stockout) sensitivity masks flagged item-weeks; it never deletes
+  rows. Rule parameters come only from days before each run (ADR 0008).
 - Policy parameters are tuned on F1-F3 and written to configs/frozen/; never tuned on F4.
 - Holm is applied to bootstrap p-values across H1-H4; CIs are unadjusted and labelled approximate.
 - Never report validation and test numbers in the same table or pool them.

@@ -23,6 +23,10 @@ from opticast.utils.logging import get_logger
 log = get_logger(__name__)
 
 
+class EdaBoundaryError(PermissionError):
+    """Raised when EDA code asks for data after the EDA boundary (d_1829)."""
+
+
 class TestSetAccessError(PermissionError):
     """Raised when code asks for test-fold data without the explicit test flag."""
 
@@ -95,3 +99,29 @@ def load_sales(
     df = df[df["d_num"] <= limit]  # defensive: never trust the reader's filter alone
     log.info("load_sales", extra={"until_d": limit, "allow_test": allow_test, "rows": len(df)})
     return df.reset_index(drop=True)
+
+
+def load_eda_sales(
+    until_d: int | None = None,
+    *,
+    data_config: DataConfig | None = None,
+    backtest_config: BacktestConfig | None = None,
+) -> pd.DataFrame:
+    """Load sales for exploratory analysis, never beyond ``backtest.eda_max_d``.
+
+    EDA shapes design choices (features, classes, flags). Looking at validation or test
+    windows while making those choices would leak them into the design, so EDA stops at
+    the last day before fold F1.
+    """
+    bt_cfg = backtest_config or load_backtest_config()
+    limit = bt_cfg.eda_max_d
+    if until_d is not None and until_d > limit:
+        raise EdaBoundaryError(
+            f"EDA may read only up to d_{limit} (the day before F1); asked for d_{until_d}."
+        )
+    return load_sales(
+        until_d if until_d is not None else limit,
+        allow_test=False,
+        data_config=data_config,
+        backtest_config=bt_cfg,
+    )

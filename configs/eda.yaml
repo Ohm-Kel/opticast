@@ -1,0 +1,32 @@
+# Exploratory analysis settings. EDA that informs design reads only up to
+# backtest.eda_max_d (d_1829, the last day before fold F1).
+
+output_dir: reports/eda
+
+demand_class:
+  # Syntetos-Boylan-Croston cut-offs (Syntetos, Boylan and Croston, 2005)
+  adi_cutoff: 1.32
+  cv2_cutoff: 0.49
+
+# Anomalous zero-sales runs (suspected stockouts). Sensitivity analysis only: no inventory
+# data exists to validate any rule. See src/opticast/eda/zero_runs.py.
+zero_run_flag:
+  # Specification used by the sensitivity analysis, chosen on conceptual grounds (how often an
+  # item sells determines how unusual a zero run is), not on the share of days it flags.
+  sensitivity_rule:
+    rule: occurrence
+    lookback: 28
+    alpha: 0.01
+    min_history: 14
+    prior_a: 1.0
+    prior_b: 1.0
+  # Descriptive comparison grid (global, poisson, occurrence) on pre-F1 data.
+  comparison:
+    lookbacks: [28, 56, 91]
+    alphas: [0.01, 0.001]
+  examples_per_category: 3
+
+decomposition:
+  # Seasonal periods in days for MSTL; a period is used only if the series has
+  # at least two full cycles.
+  periods: [7, 365]

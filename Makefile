@@ -1,4 +1,4 @@
-.PHONY: setup download data data-synthetic test test-fast lint format typecheck check clean
+.PHONY: setup download data data-synthetic eda test test-fast lint format typecheck check clean
 
 setup:            ## install the locked environment and git hooks
 	uv sync
@@ -12,6 +12,9 @@ data:             ## build data/processed/sales.parquet + manifest.json from dat
 
 data-synthetic:   ## generate synthetic raw files and build them (no Kaggle needed)
 	uv run opticast data-synthetic
+
+eda:              ## EDA on days up to d_1829: figures + reports/eda/eda.md
+	uv run opticast eda
 
 test:             ## full test suite with coverage
 	uv run pytest --cov --cov-report=term-missing
