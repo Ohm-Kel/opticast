@@ -3,6 +3,9 @@
 Day 1 stages:
     opticast data                 build sales.parquet from the Kaggle files in data/raw
     opticast data-synthetic       generate synthetic raw files, then build from them
+
+Day 2:
+    opticast eda                  EDA on days up to d_1829 only: classes, flags, figures, report
 """
 
 from __future__ import annotations
@@ -11,7 +14,12 @@ import argparse
 import sys
 from pathlib import Path
 
-from opticast.config import find_repo_root, load_data_config
+from opticast.config import (
+    find_repo_root,
+    load_backtest_config,
+    load_data_config,
+    load_eda_config,
+)
 from opticast.data.ingest import IngestError, run_ingest
 from opticast.data.synthetic import SyntheticSpec, synthetic_config, write_raw_files
 from opticast.data.validate import DataValidationError
@@ -52,6 +60,21 @@ def _cmd_data_synthetic(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_eda(_: argparse.Namespace) -> int:
+    from opticast.eda.run import run_eda  # noqa: PLC0415  (matplotlib/statsforecast are slow)
+
+    try:
+        result = run_eda(load_data_config(), load_backtest_config(), load_eda_config())
+    except (FileNotFoundError, ValueError) as error:
+        log.error("eda.failed", extra={"error": str(error)})
+        return 1
+    log.info(
+        "eda.ok",
+        extra={"report": str(result.report_file), "classes": result.summary["class_counts"]},
+    )
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     """Create the argument parser (kept separate so it can be tested)."""
     parser = argparse.ArgumentParser(
@@ -69,6 +92,9 @@ def build_parser() -> argparse.ArgumentParser:
     synth.add_argument("--seed", type=int, default=42)
     synth.add_argument("--out", default=None, help="Output folder (default data/synthetic)")
     synth.set_defaults(func=_cmd_data_synthetic)
+
+    eda = sub.add_parser("eda", help="Exploratory analysis up to d_1829 (before fold F1)")
+    eda.set_defaults(func=_cmd_eda)
     return parser
 
 

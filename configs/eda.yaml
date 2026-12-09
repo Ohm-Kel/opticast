@@ -1,0 +1,19 @@
+# Exploratory analysis settings. EDA that informs design reads only up to
+# backtest.eda_max_d (d_1829, the last day before fold F1).
+
+output_dir: reports/eda
+
+demand_class:
+  # Syntetos-Boylan-Croston cut-offs (Syntetos, Boylan and Croston, 2005)
+  adi_cutoff: 1.32
+  cv2_cutoff: 0.49
+
+stockout_flag:
+  # A zero run of length k is flagged when p0^k < this probability, where p0 is the
+  # item's zero-sales rate in the training window (independence assumption).
+  run_probability: 0.01
+
+decomposition:
+  # Seasonal periods in days for MSTL; a period is used only if the series has
+  # at least two full cycles.
+  periods: [7, 365]

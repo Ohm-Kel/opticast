@@ -4,7 +4,7 @@
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 ![Licence](https://img.shields.io/badge/licence-MIT-green)
 
-> Status: **Day 1 of 14** — data pipeline only. The full README (results, demo, architecture)
+> Status: **Day 2 of 14**: data pipeline and EDA. The full README (results, demo, architecture)
 > arrives with the core release on 20 December 2026. The specification is in
 > [`docs/SPEC.md`](docs/SPEC.md).
 
@@ -28,7 +28,10 @@ make data-synthetic
 # 2b. Real data: accept the M5 rules on Kaggle, save ~/.kaggle/kaggle.json, then
 make download data
 
-# 3. Checks
+# 3. Exploratory analysis (reads up to d_1829 only) -> reports/eda/eda.md
+make eda
+
+# 4. Checks
 make check
 ```
 
@@ -48,9 +51,10 @@ docs/              SPEC.md, ADRs, data card (Day 2)
 
 ## Data
 
-M5 Forecasting competition data (University of Nicosia, hosted on Kaggle). Raw and
-processed data are never committed; redistribution terms are being confirmed
-(`docs/adr/0006`, Day 2).
+M5 Forecasting competition data (University of Nicosia, hosted on Kaggle), used for
+non-commercial education under the competition rules. Raw, processed and item-level real data
+are never committed or published; the public demo uses synthetic data with the same schema.
+See [ADR 0006](docs/adr/0006-data-licence.md) and the [data card](docs/data_card.md).
 
 ## Licence
 

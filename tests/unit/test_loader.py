@@ -6,7 +6,13 @@ from pathlib import Path
 import pytest
 
 from opticast.config import BacktestConfig, load_backtest_config
-from opticast.data.loader import TestSetAccessError, append_audit, resolve_read_limit
+from opticast.data.loader import (
+    EdaBoundaryError,
+    TestSetAccessError,
+    append_audit,
+    load_eda_sales,
+    resolve_read_limit,
+)
 
 
 @pytest.fixture
@@ -49,3 +55,8 @@ def test_audit_log_records_every_read(tmp_path: Path) -> None:
     records = [json.loads(line) for line in lines]
     assert [r["until_d"] for r in records] == [1829, 1941]
     assert records[1]["allow_test"] is True
+
+
+def test_eda_cannot_read_past_its_boundary(backtest: BacktestConfig) -> None:
+    with pytest.raises(EdaBoundaryError, match="d_1829"):
+        load_eda_sales(1830, backtest_config=backtest)

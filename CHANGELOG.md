@@ -6,6 +6,11 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- EDA stage (`opticast eda`) reading only up to d_1829: Syntetos-Boylan demand classes,
+  heuristic stockout flag (mask, never delete), MSTL decomposition with statsforecast,
+  calendar and price descriptives, deterministic matplotlib figures, generated report.
+- `load_eda_sales` with an enforced EDA boundary.
+- Data card and ADR 0006 (data licence: non-commercial use, no redistribution).
 - DuckDB SQL pipeline from raw M5 files to a validated long Parquet table with a manifest
   of input hashes, content hash, counts and checks.
 - Synthetic data generator with the raw M5 file layout, used by CI and the quick start.

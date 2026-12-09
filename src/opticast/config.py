@@ -185,3 +185,30 @@ def load_backtest_config(root: Path | None = None) -> BacktestConfig:
     config = BacktestConfig(horizon=horizon, folds=folds, eda_max_d=int(raw["eda_max_d"]))
     _ = config.test_fold  # validates exactly one test fold
     return config
+
+
+@dataclass(frozen=True)
+class EdaConfig:
+    """Settings for exploratory analysis (``configs/eda.yaml``)."""
+
+    output_dir: Path
+    adi_cutoff: float
+    cv2_cutoff: float
+    stockout_run_probability: float
+    periods: tuple[int, ...]
+
+
+def load_eda_config(root: Path | None = None) -> EdaConfig:
+    """Load ``configs/eda.yaml``; ``output_dir`` is resolved against the repository root."""
+    repo = root or find_repo_root()
+    raw = _read_yaml(repo / "configs" / "eda.yaml")
+    probability = float(raw["stockout_flag"]["run_probability"])
+    if not 0.0 < probability < 1.0:
+        raise ConfigError("stockout_flag.run_probability must be in (0, 1).")
+    return EdaConfig(
+        output_dir=repo / str(raw["output_dir"]),
+        adi_cutoff=float(raw["demand_class"]["adi_cutoff"]),
+        cv2_cutoff=float(raw["demand_class"]["cv2_cutoff"]),
+        stockout_run_probability=probability,
+        periods=tuple(int(p) for p in raw["decomposition"]["periods"]),
+    )
