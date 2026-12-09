@@ -192,7 +192,8 @@ def run_backtest(
         _log(tracker, model.name, fold.name, "daily", 0, settings, metrics)
 
         scales = naive_scales(history)
-        for p in settings.protection_periods:
+        periods = settings.protection_periods if getattr(model, "has_period_product", True) else []
+        for p in periods:
             pieces = []
             wall = 0.0
             for origin in scored_origins(fold, p):

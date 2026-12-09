@@ -85,3 +85,10 @@ def test_mlflow_tracker_logs_to_sqlite(tmp_path: Path) -> None:
     tracker.log_run("r1", {"model": "x"}, {"wrmsse": 1.0}, {"stage": "validation"})
     runs = mlflow.search_runs(experiment_names=["test-exp"])
     assert len(runs) == 1 and runs["metrics.wrmsse"].iloc[0] == 1.0
+
+
+def test_models_without_period_product_are_skipped(sales: pd.DataFrame) -> None:
+    from opticast.models.seasonal_naive import SeasonalNaive  # noqa: PLC0415
+
+    results = run_backtest(SeasonalNaive(window=60), sales, FOLDS, _settings())
+    assert set(results["product"]) == {"daily"}

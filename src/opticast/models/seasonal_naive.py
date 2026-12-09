@@ -22,6 +22,7 @@ class SeasonalNaive:
     """Weekly seasonal naive forecaster."""
 
     name = "seasonal_naive"
+    has_period_product = False  # accuracy benchmark only; not used for ordering
 
     def __init__(self, window: int = 365, season: int = 7) -> None:
         self.window = window

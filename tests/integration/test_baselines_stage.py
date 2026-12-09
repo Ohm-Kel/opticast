@@ -46,7 +46,8 @@ def test_baselines_stage_writes_results_and_report(tmp_path: Path, repo_root: Pa
     assert set(results["model"]) == {"seasonal_naive", "croston_sba", "empirical"}
     assert set(results["fold"]) == {"F1", "F2", "F3"}  # never F4
     report = (work / "reports" / "validation" / "baselines.md").read_text()
-    assert "F1-F3 mean" in report and "F4 " not in report
+    assert "F1-F3 mean" in report
+    assert "| F4 |" not in report  # no test-fold rows (the header may mention F4 in prose)
     again = run_baselines(
         data_cfg,
         backtest,
