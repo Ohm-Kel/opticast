@@ -1,0 +1,6 @@
+# Replenishment timing. Protection period P = review_period + lead_time.
+review_period: 7
+lead_time: 3
+# P values for which P-day quantile models are trained (lead times 1, 3, 7).
+# P = 10 (the default) is trained first; 8 and 14 only if the Day 4 benchmark allows.
+protection_periods: [10, 8, 14]

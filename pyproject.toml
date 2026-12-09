@@ -10,6 +10,7 @@ requires-python = ">=3.12,<3.14"
 dependencies = [
     "duckdb>=1.1",
     "matplotlib>=3.8",
+    "mlflow>=2.16",
     "numpy>=1.26",
     "pandas>=2.2",
     "pyarrow>=17",
@@ -49,7 +50,7 @@ src = ["src", "tests"]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "PL", "RUF"]
-ignore = ["PLR0913", "PLR2004"]
+ignore = ["PLR0913", "PLR0917", "PLR2004"]
 
 [tool.ruff.lint.isort]
 known-first-party = ["opticast", "helpers"]
@@ -69,7 +70,7 @@ no_implicit_optional = true
 strict_equality = true
 
 [[tool.mypy.overrides]]
-module = ["duckdb.*", "pyarrow.*", "statsforecast.*"]
+module = ["duckdb.*", "pyarrow.*", "statsforecast.*", "mlflow.*"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]

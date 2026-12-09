@@ -219,3 +219,65 @@ def load_eda_config(root: Path | None = None) -> EdaConfig:
         comparison_alphas=alphas,
         examples_per_category=int(flag["examples_per_category"]),
     )
+
+
+@dataclass(frozen=True)
+class ForecastConfig:
+    """Quantile levels and baseline settings (``configs/forecast.yaml``)."""
+
+    daily_levels: tuple[float, ...]
+    protection_levels: tuple[float, ...]
+    history_window: int
+    sba_alpha: float
+    seed: int
+
+
+@dataclass(frozen=True)
+class InventoryConfig:
+    """Replenishment timing (``configs/inventory.yaml``)."""
+
+    review_period: int
+    lead_time: int
+    protection_periods: tuple[int, ...]
+
+    @property
+    def default_protection_period(self) -> int:
+        return self.review_period + self.lead_time
+
+
+def load_forecast_config(root: Path | None = None) -> ForecastConfig:
+    """Load and check ``configs/forecast.yaml``."""
+    repo = root or find_repo_root()
+    raw = _read_yaml(repo / "configs" / "forecast.yaml")
+    daily = tuple(float(v) for v in raw["daily_levels"])
+    period = tuple(float(v) for v in raw["protection_levels"])
+    for name, levels in (("daily_levels", daily), ("protection_levels", period)):
+        if list(levels) != sorted(set(levels)) or not all(0 < v < 1 for v in levels):
+            raise ConfigError(f"{name} must be strictly increasing and inside (0, 1).")
+    for lower in (0.05, 0.10, 0.25):
+        if lower not in daily or round(1 - lower, 6) not in {round(v, 6) for v in daily}:
+            raise ConfigError("daily_levels must contain both ends of the 50/80/90% intervals.")
+    alpha = float(raw["sba_alpha"])
+    if alpha != 0.1:
+        raise ConfigError("sba_alpha is fixed at 0.1 by the specification and is never tuned.")
+    return ForecastConfig(
+        daily_levels=daily,
+        protection_levels=period,
+        history_window=int(raw["history_window"]),
+        sba_alpha=alpha,
+        seed=int(raw["seed"]),
+    )
+
+
+def load_inventory_config(root: Path | None = None) -> InventoryConfig:
+    """Load ``configs/inventory.yaml``; the default P must come first in the list."""
+    repo = root or find_repo_root()
+    raw = _read_yaml(repo / "configs" / "inventory.yaml")
+    cfg = InventoryConfig(
+        review_period=int(raw["review_period"]),
+        lead_time=int(raw["lead_time"]),
+        protection_periods=tuple(int(p) for p in raw["protection_periods"]),
+    )
+    if not cfg.protection_periods or cfg.protection_periods[0] != cfg.default_protection_period:
+        raise ConfigError("protection_periods must start with review_period + lead_time.")
+    return cfg

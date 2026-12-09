@@ -6,6 +6,13 @@ versions follow [Semantic Versioning](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- Backtest harness: weekly review origins with P-day targets kept inside each fold window,
+  M5-style RMSSE/WRMSSE, scaled pinball, inclusive interval coverage with degenerate-interval
+  share, randomised PIT for count forecasts, per-call profiling and a content-addressed cache.
+- Baselines with daily and P-day quantiles: Seasonal Naive (residual quantiles), Croston-SBA
+  (fixed alpha 0.1, own implementation cross-checked against statsforecast) and an empirical
+  quantile baseline; `opticast baselines` scores F1-F3, logs to MLflow (SQLite) and writes
+  `reports/validation/baselines.md`.
 - EDA stage (`opticast eda`) reading only up to d_1829: Syntetos-Boylan demand classes,
   anomalous zero-sales run comparison (global, local Poisson, local sale-occurrence rules;
   retrospective and prospective flags; ADR 0008), MSTL decomposition with statsforecast,

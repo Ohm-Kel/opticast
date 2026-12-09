@@ -1,4 +1,4 @@
-.PHONY: setup download data data-synthetic eda test test-fast lint format typecheck check clean
+.PHONY: setup download data data-synthetic eda baselines mlflow test test-fast lint format typecheck check clean
 
 setup:            ## install the locked environment and git hooks
 	uv sync
@@ -15,6 +15,12 @@ data-synthetic:   ## generate synthetic raw files and build them (no Kaggle need
 
 eda:              ## EDA on days up to d_1829: figures + reports/eda/eda.md
 	uv run opticast eda
+
+baselines:        ## score Seasonal Naive, Croston-SBA, empirical on F1-F3 (logs to MLflow)
+	uv run opticast baselines
+
+mlflow:           ## MLflow UI on the local SQLite store (http://127.0.0.1:5000)
+	uv run mlflow ui --backend-store-uri sqlite:///mlflow/mlflow.db --port 5000
 
 test:             ## full test suite with coverage
 	uv run pytest --cov --cov-report=term-missing
