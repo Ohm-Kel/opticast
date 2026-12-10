@@ -183,35 +183,61 @@ def evaluate(
     return results, decision
 
 
-def _decide(results: pd.DataFrame, forecast_cfg: ForecastConfig) -> dict[str, Any]:
-    raw = results[results["variant"] == "raw"]
-    numeric = raw.select_dtypes("number").columns.drop("P", errors="ignore")
-    means = raw.groupby(["model", "product", "P"])[list(numeric)].mean().reset_index()
-    entries = []
-    for _, row in means.iterrows():
-        observed = _coverage_for_decision(
-            row, str(row["product"]), forecast_cfg.conformal_check_levels
+def _mean_coverage(
+    results: pd.DataFrame, variant: str, check: Sequence[float]
+) -> dict[tuple[str, str, int], dict[float, float]]:
+    part = results[results["variant"] == variant]
+    numeric = part.select_dtypes("number").columns.drop("P", errors="ignore")
+    means = part.groupby(["model", "product", "P"])[list(numeric)].mean().reset_index()
+    return {
+        (str(row["model"]), str(row["product"]), int(row["P"])): _coverage_for_decision(
+            row, str(row["product"]), check
         )
+        for _, row in means.iterrows()
+    }
+
+
+def _coverage_error(observed: dict[float, float]) -> float:
+    return float(np.mean([abs(v - lv) for lv, v in observed.items()]))
+
+
+def _decide(results: pd.DataFrame, forecast_cfg: ForecastConfig) -> dict[str, Any]:
+    """Two-part rule, decided on F1-F3 and frozen before the test fold.
+
+    Conformal is switched on when (a) raw coverage misses a checked level by more than the
+    trigger, and (b) the rolling conformal forecasts (scored out of sample on the same folds)
+    have a smaller mean absolute coverage error than the raw ones. Part (b) stops the switch
+    from firing where adjustment cannot help, e.g. daily count intervals whose excess
+    coverage comes from the zero mass at an inclusive lower bound of 0.
+    """
+    check = forecast_cfg.conformal_check_levels
+    raw = _mean_coverage(results, "raw", check)
+    adjusted = _mean_coverage(results, "conformal", check)
+    entries = []
+    for key, observed in raw.items():
+        model, product, p = key
+        misses = needs_conformal(observed, check, forecast_cfg.conformal_trigger)
+        after = adjusted.get(key)
+        helps = after is not None and _coverage_error(after) < _coverage_error(observed)
         entries.append(
             {
-                "model": str(row["model"]),
-                "product": str(row["product"]),
-                "P": int(row["P"]),
+                "model": model,
+                "product": product,
+                "P": p,
                 "raw_coverage_f1_f3": {f"{k:.2f}": round(v, 4) for k, v in observed.items()},
-                "conformal": bool(
-                    needs_conformal(
-                        observed,
-                        forecast_cfg.conformal_check_levels,
-                        forecast_cfg.conformal_trigger,
-                    )
+                "conformal_coverage_f1_f3": (
+                    {f"{k:.2f}": round(v, 4) for k, v in after.items()} if after else None
                 ),
+                "raw_misses_trigger": bool(misses),
+                "conformal_reduces_error": bool(helps),
+                "conformal": bool(misses and helps),
             }
         )
     return {
         "rule": (
-            f"conformal on when raw F1-F3 mean coverage misses any of "
-            f"{list(forecast_cfg.conformal_check_levels)} by more than "
-            f"{forecast_cfg.conformal_trigger:.2f}"
+            f"conformal on when raw F1-F3 mean coverage misses any of {list(check)} by more "
+            f"than {forecast_cfg.conformal_trigger:.2f} and rolling conformal coverage on "
+            "F1-F3 has a smaller mean absolute coverage error"
         ),
         "decisions": entries,
     }
@@ -338,12 +364,24 @@ def _decision_table(decision: dict[str, Any]) -> str:
         return "(no models scored)"
     levels = list(entries[0]["raw_coverage_f1_f3"])
     header = (
-        "| model | product | P | " + " | ".join(f"raw {lv}" for lv in levels) + " | conformal |"
+        "| model | product | P | "
+        + " | ".join(f"raw {lv}" for lv in levels)
+        + " | "
+        + " | ".join(f"conformal {lv}" for lv in levels)
+        + " | misses by > trigger | conformal helps | conformal |"
     )
-    rule = "| " + " | ".join("---" for _ in range(len(levels) + 4)) + " |"
+    rule = "| " + " | ".join("---" for _ in range(2 * len(levels) + 6)) + " |"
+
+    def fmt(values: dict[str, float] | None, lv: str) -> str:
+        return f"{values[lv]:.3f}" if values else ""
+
     lines = [
         f"| {d['model']} | {d['product']} | {d['P'] or ''} | "
-        + " | ".join(f"{d['raw_coverage_f1_f3'][lv]:.3f}" for lv in levels)
+        + " | ".join(fmt(d["raw_coverage_f1_f3"], lv) for lv in levels)
+        + " | "
+        + " | ".join(fmt(d["conformal_coverage_f1_f3"], lv) for lv in levels)
+        + f" | {'yes' if d['raw_misses_trigger'] else 'no'}"
+        + f" | {'yes' if d['conformal_reduces_error'] else 'no'}"
         + f" | {'on' if d['conformal'] else 'off'} |"
         for d in entries
     ]

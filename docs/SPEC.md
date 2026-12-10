@@ -159,7 +159,7 @@ S = \left\lceil \hat{Q}_{\tau_j} + \frac{\tau^* - \tau_j}{\tau_{j+1} - \tau_j}\l
 
 **Calibration**
 
-- Raw quantiles are evaluated first. If validation coverage of the 80% or 90% interval misses by more than 3 points, a rolling split-conformal adjustment is switched on and frozen before the test fold.
+- Raw quantiles are evaluated first. A rolling split-conformal adjustment is switched on, and frozen before the test fold, when validation coverage of the 80% or 90% level misses by more than 3 points **and** the rolling conformal forecasts reduce the F1–F3 mean absolute coverage error (amended on Day 5, before pre-registration: on daily counts the excess coverage of inclusive [0, q] intervals comes from the zero mass and cannot be removed by shifting quantiles, so the first part alone switched on an adjustment that made coverage worse). Decisions are written to `configs/frozen/conformal.yaml`.
 - Calibration scores for a fold come only from earlier periods: F1 uses the last 28 days of its own training window, refitting on the data before them; F2 uses F1; F3 uses F1–F2; F4 uses F1–F3.
 - Conformal guarantees need exchangeable data, which daily sales are not. OptiCast reports empirical coverage only and claims no finite-sample guarantee. Adaptive conformal inference is listed as an extension.
 

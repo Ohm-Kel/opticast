@@ -64,3 +64,35 @@ def test_switch_on_rule_uses_the_three_point_trigger() -> None:
     assert needs_conformal({0.8: 0.80, 0.9: 0.86}, [0.8, 0.9], 0.03)
     with pytest.raises(KeyError):
         needs_conformal({0.8: 0.8}, [0.8, 0.9], 0.03)
+
+
+def test_decision_needs_a_miss_and_an_improvement() -> None:
+    import pandas as pd  # noqa: PLC0415
+
+    from opticast.calibration.stage import _decide  # noqa: PLC0415
+    from opticast.config import load_forecast_config  # noqa: PLC0415
+
+    def rows(model: str, raw: tuple[float, float], adj: tuple[float, float]) -> list[dict]:
+        return [
+            {
+                "model": model,
+                "product": "daily",
+                "P": 0,
+                "fold": f,
+                "variant": v,
+                "coverage_80": c[0],
+                "coverage_90": c[1],
+            }
+            for f in ("F1", "F2", "F3")
+            for v, c in (("raw", raw), ("conformal", adj))
+        ]
+
+    results = pd.DataFrame(
+        rows("worse", (0.87, 0.94), (0.885, 0.943))
+        + rows("better", (0.70, 0.82), (0.79, 0.89))
+        + rows("fine", (0.81, 0.89), (0.80, 0.90))
+    )
+    decision = {d["model"]: d for d in _decide(results, load_forecast_config())["decisions"]}
+    assert decision["worse"]["raw_misses_trigger"] and not decision["worse"]["conformal"]
+    assert decision["better"]["conformal"]
+    assert not decision["fine"]["raw_misses_trigger"] and not decision["fine"]["conformal"]

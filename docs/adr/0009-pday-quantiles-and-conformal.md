@@ -28,7 +28,12 @@ periods, and frozen before the test fold.
    it at both interval ends is the one-sided form of conformalised quantile regression.
    Sources: F1 <- F0 (a refit at d_1801 forecasting F1's last 28 training days),
    F2 <- F1, F3 <- F1-F2, F4 <- F1-F3. The on/off decision per model and product is made
-   from raw F1-F3 mean coverage and written to `configs/frozen/conformal.yaml`.
+   on F1-F3 and written to `configs/frozen/conformal.yaml`: on when raw coverage misses
+   80% or 90% by more than 3 points and the rolling conformal forecasts reduce the mean
+   absolute coverage error. The second condition was added after the first P = 10 run: the
+   LightGBM daily intervals over-covered (87% / 94%) because zeros fall inside an inclusive
+   lower bound of 0, conformal shifts raised the upper quantiles instead, and coverage got
+   worse (88% / 94%). A rule that switches on a harmful adjustment is the wrong rule.
 
 ## Alternatives considered
 
